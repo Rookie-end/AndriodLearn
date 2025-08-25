@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>快速排序可视化</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --bar: #8ab4f8;
+        --pivot: #ef5350;
+        --compare: #ffd54f;
+        --swap: #26c6da;
+        --sorted: #66bb6a;
+        --accent: #6366f1;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      }
+
+      .container {
+        max-width: 1100px;
+        margin: 24px auto;
+        padding: 0 16px 24px;
+      }
+
+      h1 {
+        margin: 0 0 12px 0;
+        font-weight: 700;
+        font-size: 22px;
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 10px;
+        align-items: center;
+        background: var(--panel);
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255,255,255,0.06);
+        box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 10px 30px rgba(0,0,0,0.2);
+      }
+
+      .controls .group {
+        grid-column: span 12;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        align-items: center;
+      }
+
+      @media (min-width: 720px) {
+        .controls .group {
+          grid-column: span 12;
+        }
+      }
+
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 14px;
+        white-space: nowrap;
+      }
+
+      input[type="range"] {
+        accent-color: var(--accent);
+      }
+
+      .btn {
+        background: linear-gradient(180deg, #374151, #1f2937);
+        color: var(--text);
+        border: 1px solid rgba(255,255,255,0.12);
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-weight: 600;
+        letter-spacing: .2px;
+        cursor: pointer;
+        transition: transform .06s ease, filter .12s ease, background .2s ease;
+        user-select: none;
+      }
+
+      .btn:disabled {
+        opacity: .55;
+        cursor: not-allowed;
+      }
+
+      .btn:hover:not(:disabled) {
+        filter: brightness(1.04);
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 18px;
+        align-items: center;
+        color: var(--muted);
+        margin: 10px 0 6px;
+        font-size: 13px;
+      }
+
+      .legend .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .legend .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+
+      .visualizer {
+        height: 360px;
+        display: flex;
+        align-items: flex-end;
+        column-gap: 2px;
+        background: linear-gradient(180deg, #0b1223, #0f172a 60%);
+        border: 1px solid rgba(255,255,255,0.06);
+        border-radius: 10px;
+        padding: 8px 8px 0 8px;
+        box-shadow: inset 0 0 0 1px rgba(0,0,0,0.3), 0 20px 60px rgba(0,0,0,0.35);
+      }
+
+      .bar {
+        flex: 1 0 auto;
+        background: var(--bar);
+        height: 10px; /* will be overridden inline */
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+        transition: height .12s linear, transform .12s ease, background .1s ease;
+      }
+
+      .bar.pivot { background: var(--pivot); }
+      .bar.compare { background: var(--compare); }
+      .bar.swap { background: var(--swap); }
+      .bar.sorted { background: var(--sorted); }
+
+      .footer {
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>快速排序（Quicksort）可视化</h1>
+      <div class="controls" role="group" aria-label="排序控制区">
+        <div class="group">
+          <label for="size">数量
+            <input id="size" type="range" min="5" max="150" step="1" value="40" />
+            <span id="sizeLabel">40</span>
+          </label>
+
+          <label for="speed">速度(ms/步)
+            <input id="speed" type="range" min="30" max="1200" step="10" value="220" />
+            <span id="speedLabel">220</span>
+          </label>
+
+          <button id="toggle" class="btn" aria-pressed="false">播放</button>
+          <button id="step" class="btn">单步</button>
+          <button id="shuffle" class="btn">重新生成</button>
+          <button id="reset" class="btn">重置</button>
+        </div>
+      </div>
+
+      <div class="legend" aria-hidden="true">
+        <span class="chip"><span class="dot" style="background: var(--bar);"></span> 普通</span>
+        <span class="chip"><span class="dot" style="background: var(--pivot);"></span> 基准(pivot)</span>
+        <span class="chip"><span class="dot" style="background: var(--compare);"></span> 比较</span>
+        <span class="chip"><span class="dot" style="background: var(--swap);"></span> 交换</span>
+        <span class="chip"><span class="dot" style="background: var(--sorted);"></span> 已就位</span>
+      </div>
+
+      <div id="visualizer" class="visualizer" aria-label="快速排序可视化图" role="img"></div>
+
+      <div class="footer">提示：点击“播放”开始动画；“单步”可逐步执行；“重新生成”可随机新数组；“重置”回到初始状态。</div>
+    </div>
+
+    <script>
+      /**
+       * 生成一个随机整型数组
+       */
+      function generateRandomArray(arrayLength, minValue = 5, maxValue = 100) {
+        const result = new Array(arrayLength);
+        for (let i = 0; i < arrayLength; i++) {
+          result[i] = Math.floor(Math.random() * (maxValue - minValue + 1)) + minValue;
+        }
+        return result;
+      }
+
+      /**
+       * 快速排序步骤生成器（迭代版，避免递归爆栈）
+       * 每次 yield 一个动作对象：
+       * - { type: 'pivot', index }
+       * - { type: 'compare', indices: [j, pivotIndex] }
+       * - { type: 'swap', indices: [i, j] }
+       * - { type: 'markSorted', index }
+       */
+      function* quicksortSteps(initialValues) {
+        const values = initialValues.slice();
+        const stack = [];
+        if (values.length > 0) stack.push({ lo: 0, hi: values.length - 1 });
+
+        while (stack.length > 0) {
+          const { lo, hi } = stack.pop();
+          if (lo > hi) continue;
+          if (lo === hi) {
+            yield { type: 'markSorted', index: lo };
+            continue;
+          }
+
+          const pivotIndex = hi;
+          const pivotValue = values[pivotIndex];
+          yield { type: 'pivot', index: pivotIndex };
+
+          let i = lo;
+          for (let j = lo; j < hi; j++) {
+            yield { type: 'compare', indices: [j, pivotIndex] };
+            if (values[j] < pivotValue) {
+              if (i !== j) {
+                yield { type: 'swap', indices: [i, j] };
+                const tmp = values[i];
+                values[i] = values[j];
+                values[j] = tmp;
+              }
+              i++;
+            }
+          }
+
+          if (i !== pivotIndex) {
+            yield { type: 'swap', indices: [i, pivotIndex] };
+            const tmp = values[i];
+            values[i] = values[pivotIndex];
+            values[pivotIndex] = tmp;
+          }
+
+          yield { type: 'markSorted', index: i };
+
+          const left = { lo: lo, hi: i - 1 };
+          const right = { lo: i + 1, hi: hi };
+          // 先压更大的区间，后处理更小的区间，降低最大栈深
+          const leftSize = left.hi - left.lo;
+          const rightSize = right.hi - right.lo;
+          if (leftSize > rightSize) {
+            if (left.lo <= left.hi) stack.push(left);
+            if (right.lo <= right.hi) stack.push(right);
+          } else {
+            if (right.lo <= right.hi) stack.push(right);
+            if (left.lo <= left.hi) stack.push(left);
+          }
+        }
+      }
+
+      // DOM 元素
+      const visualizerEl = document.getElementById('visualizer');
+      const sizeEl = document.getElementById('size');
+      const speedEl = document.getElementById('speed');
+      const sizeLabelEl = document.getElementById('sizeLabel');
+      const speedLabelEl = document.getElementById('speedLabel');
+      const toggleBtn = document.getElementById('toggle');
+      const stepBtn = document.getElementById('step');
+      const shuffleBtn = document.getElementById('shuffle');
+      const resetBtn = document.getElementById('reset');
+
+      // 运行时状态
+      let originalValues = [];
+      let currentValues = [];
+      let generator = null;
+      let isPlaying = false;
+      let stepDelayMs = Number(speedEl.value);
+
+      // 高亮状态
+      const sortedIndexSet = new Set();
+      let currentPivotIndex = null;
+      let compareIndices = [];
+      let swapIndices = [];
+
+      function clearHighlights() {
+        currentPivotIndex = null;
+        compareIndices = [];
+        swapIndices = [];
+      }
+
+      function setPivot(index) {
+        currentPivotIndex = index;
+      }
+
+      function setCompare(i, j) {
+        compareIndices = [i, j];
+      }
+
+      function setSwap(i, j) {
+        swapIndices = [i, j];
+      }
+
+      function markSorted(index) {
+        sortedIndexSet.add(index);
+      }
+
+      function resetSortedMarks() {
+        sortedIndexSet.clear();
+      }
+
+      function getBarClassName(index) {
+        // 优先级：sorted > pivot > swap > compare > normal
+        if (sortedIndexSet.has(index)) return 'bar sorted';
+        if (index === currentPivotIndex) return 'bar pivot';
+        if (swapIndices.includes(index)) return 'bar swap';
+        if (compareIndices.includes(index)) return 'bar compare';
+        return 'bar';
+      }
+
+      function renderBars(values) {
+        const maxValue = Math.max(...values, 1);
+        const fragment = document.createDocumentFragment();
+        for (let i = 0; i < values.length; i++) {
+          const bar = document.createElement('div');
+          const heightPercent = Math.max(2, Math.round((values[i] / maxValue) * 100));
+          bar.className = getBarClassName(i);
+          bar.style.height = heightPercent + '%';
+          bar.title = String(values[i]);
+          fragment.appendChild(bar);
+        }
+        visualizerEl.replaceChildren(fragment);
+      }
+
+      function applyStep(step) {
+        // 逐步更新状态并渲染
+        switch (step.type) {
+          case 'pivot': {
+            setPivot(step.index);
+            // pivot 步：清空比较/交换高亮
+            compareIndices = [];
+            swapIndices = [];
+            break;
+          }
+          case 'compare': {
+            setCompare(step.indices[0], step.indices[1]);
+            swapIndices = [];
+            break;
+          }
+          case 'swap': {
+            const [i, j] = step.indices;
+            setSwap(i, j);
+            compareIndices = [];
+            const tmp = currentValues[i];
+            currentValues[i] = currentValues[j];
+            currentValues[j] = tmp;
+            break;
+          }
+          case 'markSorted': {
+            markSorted(step.index);
+            // 如果 pivot 就位，取消 pivot 高亮
+            if (currentPivotIndex === step.index) {
+              currentPivotIndex = null;
+            }
+            compareIndices = [];
+            swapIndices = [];
+            break;
+          }
+          default:
+            break;
+        }
+        renderBars(currentValues);
+      }
+
+      function* stepper(gen) {
+        // 一个小的包装器，确保每一步后再渲染（防止漏渲染）
+        for (const step of gen) {
+          yield step;
+        }
+      }
+
+      function playLoop() {
+        if (!isPlaying || !generator) return;
+        const next = generator.next();
+        if (next.done) {
+          isPlaying = false;
+          toggleBtn.textContent = '播放';
+          toggleBtn.setAttribute('aria-pressed', 'false');
+          // 全量标记已排序，确保最终态是绿色
+          resetSortedMarks();
+          for (let i = 0; i < currentValues.length; i++) markSorted(i);
+          clearHighlights();
+          renderBars(currentValues);
+          return;
+        }
+        applyStep(next.value);
+        setTimeout(() => {
+          // 为了更平滑，可再用 rAF 包裹
+          window.requestAnimationFrame(playLoop);
+        }, stepDelayMs);
+      }
+
+      function startPlaying() {
+        if (isPlaying) return;
+        isPlaying = true;
+        toggleBtn.textContent = '暂停';
+        toggleBtn.setAttribute('aria-pressed', 'true');
+        playLoop();
+      }
+
+      function pausePlaying() {
+        if (!isPlaying) return;
+        isPlaying = false;
+        toggleBtn.textContent = '播放';
+        toggleBtn.setAttribute('aria-pressed', 'false');
+      }
+
+      function singleStep() {
+        if (!generator) return;
+        const wasPlaying = isPlaying;
+        pausePlaying();
+        const next = generator.next();
+        if (next.done) {
+          // 已完成
+          resetSortedMarks();
+          for (let i = 0; i < currentValues.length; i++) markSorted(i);
+          clearHighlights();
+          renderBars(currentValues);
+          return;
+        }
+        applyStep(next.value);
+        // 单步后不自动继续
+        if (wasPlaying) {
+          // 如果点单步前在播放，可再开启播放
+          startPlaying();
+        }
+      }
+
+      function resetWithArray(values) {
+        originalValues = values.slice();
+        currentValues = values.slice();
+        resetSortedMarks();
+        clearHighlights();
+        generator = stepper(quicksortSteps(currentValues));
+        isPlaying = false;
+        toggleBtn.textContent = '播放';
+        toggleBtn.setAttribute('aria-pressed', 'false');
+        renderBars(currentValues);
+      }
+
+      function regenerate() {
+        const length = Number(sizeEl.value);
+        const arr = generateRandomArray(length);
+        resetWithArray(arr);
+      }
+
+      // 事件绑定
+      toggleBtn.addEventListener('click', () => {
+        if (isPlaying) pausePlaying(); else startPlaying();
+      });
+
+      stepBtn.addEventListener('click', () => {
+        singleStep();
+      });
+
+      shuffleBtn.addEventListener('click', () => {
+        regenerate();
+      });
+
+      resetBtn.addEventListener('click', () => {
+        resetWithArray(originalValues);
+      });
+
+      sizeEl.addEventListener('input', () => {
+        sizeLabelEl.textContent = String(sizeEl.value);
+      });
+      sizeEl.addEventListener('change', () => {
+        regenerate();
+      });
+
+      speedEl.addEventListener('input', () => {
+        stepDelayMs = Number(speedEl.value);
+        speedLabelEl.textContent = String(stepDelayMs);
+      });
+
+      // 启动
+      (function init() {
+        sizeLabelEl.textContent = String(sizeEl.value);
+        speedLabelEl.textContent = String(speedEl.value);
+        regenerate();
+      })();
+    </script>
+  </body>
+</html>
+
